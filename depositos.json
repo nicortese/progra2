@@ -1,0 +1,39 @@
+{
+  "depositos": [
+    {
+      "id": 50,
+      "nombre": "Hub Central Buenos Aires",
+      "auditado": true,
+      "fechaUltimaAuditoria": "2026-06-01T10:00:00",
+      "conexiones": [20, 80]
+    },
+    {
+      "id": 20,
+      "nombre": "Deposito Cordoba",
+      "auditado": false,
+      "fechaUltimaAuditoria": "2026-04-01T09:00:00",
+      "conexiones": [50, 10]
+    },
+    {
+      "id": 80,
+      "nombre": "Deposito Rosario",
+      "auditado": true,
+      "fechaUltimaAuditoria": "2026-05-20T08:00:00",
+      "conexiones": [50, 90]
+    },
+    {
+      "id": 10,
+      "nombre": "Deposito Mendoza",
+      "auditado": false,
+      "fechaUltimaAuditoria": "2026-03-15T11:00:00",
+      "conexiones": [20]
+    },
+    {
+      "id": 90,
+      "nombre": "Deposito Mar del Plata",
+      "auditado": false,
+      "fechaUltimaAuditoria": "2026-06-10T07:00:00",
+      "conexiones": [80]
+    }
+  ]
+}
