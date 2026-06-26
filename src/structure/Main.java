@@ -1,17 +1,27 @@
 package structure;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.util.Scanner;
 
 import structure.definition.CamionADT;
 import structure.definition.CentroDistribucionADT;
 import structure.definition.ContenidoPaqueteADT;
 import structure.definition.PaqueteADT;
+import structure.definition.ArbolDepositosADT;
+import structure.definition.GrafoRutasADT;
 import structure.implementation.AlimentosTF;
+import structure.implementation.ArbolDepositosTF;
 import structure.implementation.CamionTF;
 import structure.implementation.CentroDistribucionTF;
 import structure.implementation.ElectronicaTF;
 import structure.implementation.FragilesTF;
+import structure.implementation.GrafoRutasTF;
 import structure.implementation.PaqueteTF;
+import structure.persistence.InventarioLoader;
+import structure.persistence.InventarioLoader.ResultadoCarga;
 
 // Programa principal (menú de consola); no es TDA ni TF.
 
@@ -36,9 +46,13 @@ public class Main {
         try (Scanner in = new Scanner(System.in)) {
             CentroDistribucionADT<ContenidoPaqueteADT> centro = new CentroDistribucionTF<>();
             CamionADT<ContenidoPaqueteADT> camion = new CamionTF<>();
+            ArbolDepositosADT arbolDepositos = new ArbolDepositosTF();
+            GrafoRutasADT grafoRutas = new GrafoRutasTF();
             PaqueteADT<ContenidoPaqueteADT> listoParaCamion = null;
 
             System.out.println("--- Logística: centro de distribución y camión ---");
+            cargarInventarioInicial(args, centro);
+            cargarRedLogisticaEjemplo(arbolDepositos, grafoRutas);
 
             boolean salir = false;
             while (!salir) {
@@ -49,6 +63,9 @@ public class Main {
                 System.out.println("4) Descargar del camión (LIFO)");
                 System.out.println("5) Deshacer última carga del camión");
                 System.out.println("6) Ver estado");
+                System.out.println("7) Auditar depósitos (post-orden)");
+                System.out.println("8) Reporte de depósitos por nivel");
+                System.out.println("9) Distancia mínima entre depósitos (km)");
                 System.out.println("0) Salir");
                 System.out.print("Opción: ");
 
@@ -62,6 +79,9 @@ public class Main {
                         case 4 -> descargarCamion(camion);
                         case 5 -> deshacerCamion(camion);
                         case 6 -> mostrarEstado(centro, camion, listoParaCamion);
+                        case 7 -> auditarDepositos(arbolDepositos);
+                        case 8 -> reportePorNivel(in, arbolDepositos);
+                        case 9 -> distanciaMinimaDepositos(in, grafoRutas);
                         case 0 -> salir = true;
                         default -> System.out.println("Opción no válida.");
                     }
@@ -71,6 +91,67 @@ public class Main {
             }
             System.out.println("Fin.");
         }
+    }
+
+    /**
+     * Descripcion: Carga un árbol y un grafo de ejemplo para probar las opciones 7 a 9 del menú.
+     * Precondición: arbolDepositos y grafoRutas no nulos.
+     */
+    private static void cargarRedLogisticaEjemplo(ArbolDepositosADT arbolDepositos, GrafoRutasADT grafoRutas) {
+        LocalDateTime ahora = LocalDateTime.now();
+
+        arbolDepositos.agregar(500, ahora.minusDays(40));
+        arbolDepositos.agregar(200, ahora.minusDays(5));
+        arbolDepositos.agregar(800, ahora.minusDays(60));
+        arbolDepositos.agregar(350, ahora.minusDays(35));
+        arbolDepositos.agregar(650, ahora.minusDays(10));
+
+        grafoRutas.agregarRuta(500, 200, 120.0);
+        grafoRutas.agregarRuta(200, 350, 45.0);
+        grafoRutas.agregarRuta(500, 800, 200.0);
+        grafoRutas.agregarRuta(800, 650, 90.0);
+
+        System.out.println("Red logística de ejemplo cargada (depósitos 200, 350, 500, 650, 800).");
+    }
+
+    /**
+     * Descripcion: Carga paquetes desde inventario.json al iniciar; avisa si falta el archivo o hay errores parciales.
+     * Precondición: centro no nulo; args puede indicar otra ruta como primer argumento.
+     */
+    private static void cargarInventarioInicial(String[] args, CentroDistribucionADT<ContenidoPaqueteADT> centro) {
+        Path ruta = resolverRutaInventario(args);
+        if (!Files.isRegularFile(ruta)) {
+            System.out.println("No se encontró " + ruta + ". Podés cargar paquetes manualmente (opción 1).");
+            return;
+        }
+
+        try {
+            ResultadoCarga resultado = InventarioLoader.cargarDesdeArchivo(ruta, centro);
+            System.out.println("Inventario cargado desde " + ruta + ": " + resultado.paquetesCargados() + " paquete(s).");
+            if (!resultado.configuracion().descripcion().isBlank()) {
+                System.out.println("Configuración: " + resultado.configuracion().descripcion());
+            }
+            for (String advertencia : resultado.advertencias()) {
+                System.out.println("Advertencia inventario: " + advertencia);
+            }
+        } catch (IOException e) {
+            System.out.println("Error al leer " + ruta + ": " + e.getMessage());
+            System.out.println("Podés cargar paquetes manualmente (opción 1).");
+        } catch (RuntimeException e) {
+            System.out.println("Error al procesar " + ruta + ": " + e.getMessage());
+            System.out.println("Podés cargar paquetes manualmente (opción 1).");
+        }
+    }
+
+    /**
+     * Descripcion: Usa el primer argumento como ruta o inventario.json en el directorio de trabajo.
+     * Precondición: No tiene.
+     */
+    private static Path resolverRutaInventario(String[] args) {
+        if (args != null && args.length > 0 && args[0] != null && !args[0].isBlank()) {
+            return Path.of(args[0].trim());
+        }
+        return Path.of("inventario.json");
     }
 
     /**
@@ -223,6 +304,52 @@ public class Main {
             System.out.println("Listo para cargar al camión: " + listoParaCamion);
         } else {
             System.out.println("Listo para camión: (ninguno)");
+        }
+    }
+
+    /**
+     * Descripcion: Ejecuta la auditoría post-orden sobre el árbol de depósitos.
+     * Precondición: arbolDepositos no nulo.
+     */
+    private static void auditarDepositos(ArbolDepositosADT arbolDepositos) {
+        arbolDepositos.auditar();
+        System.out.println("Auditoría completada.");
+    }
+
+    /**
+     * Descripcion: Pide el nivel N e imprime los depósitos de ese nivel del árbol.
+     * Precondición: Scanner abierto; arbolDepositos no nulo.
+     */
+    private static void reportePorNivel(Scanner in, ArbolDepositosADT arbolDepositos) {
+        try {
+            System.out.print("Nivel N: ");
+            int nivel = Integer.parseInt(in.nextLine().trim());
+            arbolDepositos.imprimirPorNivel(nivel);
+        } catch (NumberFormatException e) {
+            System.out.println("Ingresá un número entero para el nivel.");
+        } catch (RuntimeException e) {
+            System.out.println("Error: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Descripcion: Pide dos IDs de depósito y muestra la distancia mínima en km.
+     * Precondición: Scanner abierto; grafoRutas no nulo.
+     */
+    private static void distanciaMinimaDepositos(Scanner in, GrafoRutasADT grafoRutas) {
+        try {
+            System.out.print("ID depósito origen: ");
+            long origen = Long.parseLong(in.nextLine().trim());
+            System.out.print("ID depósito destino: ");
+            long destino = Long.parseLong(in.nextLine().trim());
+            double distancia = grafoRutas.distanciaMinima(origen, destino);
+            if (distancia < 0) {
+                System.out.println("No hay camino entre los depósitos indicados.");
+            } else {
+                System.out.println("Distancia mínima: " + distancia + " km");
+            }
+        } catch (NumberFormatException e) {
+            System.out.println("Ingresá IDs numéricos válidos.");
         }
     }
 

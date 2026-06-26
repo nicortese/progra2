@@ -1,0 +1,48 @@
+{
+  "configuracion": {
+    "pesoKgPrioritario": 50.0,
+    "descripcion": "Paquetes urgentes o con peso mayor al umbral se procesan antes en el centro."
+  },
+  "paquetes": [
+    {
+      "peso": 12.5,
+      "destino": "Córdoba",
+      "urgente": true,
+      "contenido": {
+        "tipo": "electronica",
+        "descripcion": "Notebook",
+        "valorAsegurado": 1500.0
+      }
+    },
+    {
+      "peso": 55.0,
+      "destino": "Rosario",
+      "urgente": false,
+      "contenido": {
+        "tipo": "alimentos",
+        "nombre": "Yogur",
+        "requiereFrio": true
+      }
+    },
+    {
+      "peso": 8.0,
+      "destino": "Mendoza",
+      "urgente": false,
+      "contenido": {
+        "tipo": "fragiles",
+        "descripcion": "Vidrio decorativo",
+        "nivelCuidado": 7
+      }
+    },
+    {
+      "peso": 22.0,
+      "destino": "La Plata",
+      "urgente": false,
+      "contenido": {
+        "tipo": "electronica",
+        "descripcion": "Auriculares",
+        "valorAsegurado": 89.99
+      }
+    }
+  ]
+}

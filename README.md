@@ -1,12 +1,15 @@
-# Logística: centro de distribución y camión
+# Logística: centro de distribución, camión y red de depósitos
 
-Programa de consola en Java que simula el **ingreso de paquetes al centro de distribución** (con reglas de prioridad) y la **carga en un camión** (orden LIFO: último en subir, primero en bajar).
+Programa de consola en Java que simula:
+
+- **Iteración 1:** ingreso de paquetes al centro de distribución (prioridad + FIFO), carga en camión (LIFO) y persistencia desde `inventario.json`.
+- **Iteración 2:** red jerárquica de depósitos (ABB), auditoría post-orden, reporte por niveles y rutas entre depósitos (grafo + distancia mínima en km).
 
 ---
 
 ## Estructura del código
 
-Los fuentes viven bajo `src/structure/`. La convención del TP es **`definition`** para los **TDA** (interfaces / contratos) e **`implementation`** para las **TF** (tipos finitos / implementaciones concretas).
+Los fuentes viven bajo `src/structure/`. La convención del TP es **`definition`** para los **TDA** (interfaces / contratos), **`implementation`** para las **TF** (implementaciones concretas) y **`persistence`** para la carga desde archivo.
 
 ```
 src/structure/
@@ -15,51 +18,63 @@ src/structure/
 │   ├── ContenidoPaqueteADT.java
 │   ├── PaqueteADT.java
 │   ├── CamionADT.java
-│   └── CentroDistribucionADT.java
-└── implementation/              ← clases que implementan esos contratos
-    ├── ElectronicaTF.java
-    ├── AlimentosTF.java
-    ├── FragilesTF.java
-    ├── PaqueteTF.java
-    ├── CamionTF.java
-    └── CentroDistribucionTF.java
+│   ├── CentroDistribucionADT.java
+│   ├── ArbolDepositosADT.java
+│   └── GrafoRutasADT.java
+├── implementation/              ← clases que implementan esos contratos
+│   ├── ElectronicaTF.java
+│   ├── AlimentosTF.java
+│   ├── FragilesTF.java
+│   ├── PaqueteTF.java
+│   ├── CamionTF.java
+│   ├── CentroDistribucionTF.java
+│   ├── ArbolDepositosTF.java
+│   └── GrafoRutasTF.java
+└── persistence/
+    └── InventarioLoader.java
 ```
+
+En la raíz del proyecto también está **`inventario.json`** (paquetes iniciales de la iteración 1).
 
 ### Carpeta `definition` (interfaces)
 
 | Archivo | Rol |
 |--------|-----|
-| **ContenidoPaqueteADT** | Marca común (“tipo de carga”) para lo que va **dentro** de un paquete. No define métodos: sirve para tipar genéricos y agrupar electrónica, alimentos y frágiles. |
-| **`PaqueteADT<T>`** | Contrato de un **paquete**: ID, peso, destino, contenido, si es urgente y si tiene **prioridad en el centro** (urgente o peso por encima del umbral definido en la implementación). |
-| **`CamionADT<T>`** | Contrato del **camión como pila (LIFO)**: cargar, descargar tope, deshacer última carga, consultas de cantidad / vacío / ver próximo sin sacar. |
-| **`CentroDistribucionADT<T>`** | Contrato del **centro**: ingresar paquetes, retirar el siguiente a procesar (según prioridad + orden de llegada en la TF), ver siguiente sin sacar y cantidad pendiente. |
+| **ContenidoPaqueteADT** | Marca común (“tipo de carga”) para lo que va **dentro** de un paquete. |
+| **`PaqueteADT<T>`** | Contrato de un **paquete**: ID, peso, destino, contenido, urgencia y prioridad en el centro. |
+| **`CamionADT<T>`** | Contrato del **camión como pila (LIFO)**: cargar, descargar tope, deshacer última carga, consultas. |
+| **`CentroDistribucionADT<T>`** | Contrato del **centro**: ingresar paquetes, retirar el siguiente a procesar (prioridad + FIFO), consultas. |
+| **`ArbolDepositosADT`** | Contrato del **ABB de depósitos**: agregar por ID, auditar (post-orden), imprimir depósitos por nivel. |
+| **`GrafoRutasADT`** | Contrato del **grafo de rutas**: agregar ruta con distancia y calcular distancia mínima en km. |
 
 ### Carpeta `implementation` (clases concretas)
 
 | Archivo | Rol |
 |--------|-----|
-| **ElectronicaTF** | Contenido tipo electrónica: descripción y valor asegurado. Implementa **ContenidoPaqueteADT**. |
-| **AlimentosTF** | Contenido tipo alimentos: nombre del producto y si requiere frío. Implementa **ContenidoPaqueteADT**. |
-| **FragilesTF** | Contenido tipo frágiles: descripción y nivel de cuidado (entero). Implementa **ContenidoPaqueteADT**. |
-| **`PaqueteTF<T>`** | Implementación de **PaqueteADT**: valida datos, asigna ID autonumérico y calcula prioridad de centro según urgencia y peso. |
-| **`CamionTF<T>`** | Implementación de **CamionADT** con estructura de **pila** (último cargado = primero en descargar). |
-| **`CentroDistribucionTF<T>`** | Implementación de **CentroDistribucionADT** con cola que respeta **prioridad** y **FIFO** entre iguales. |
+| **ElectronicaTF** | Contenido tipo electrónica: descripción y valor asegurado. |
+| **AlimentosTF** | Contenido tipo alimentos: nombre del producto y si requiere frío. |
+| **FragilesTF** | Contenido tipo frágiles: descripción y nivel de cuidado. |
+| **`PaqueteTF<T>`** | Implementación de **PaqueteADT**: ID autonumérico, validaciones y prioridad (> 50 kg o urgente). |
+| **`CamionTF<T>`** | Implementación de **CamionADT** con **pila** (`ArrayDeque`). |
+| **`CentroDistribucionTF<T>`** | Implementación de **CentroDistribucionADT** con `PriorityQueue` + FIFO. |
+| **`ArbolDepositosTF`** | ABB implementado **desde cero**. Cada nodo tiene ID, `visitado`, `fechaUltimaAuditoria` e hijos izq/der. |
+| **`GrafoRutasTF`** | Grafo con **lista de adyacencia**; distancia mínima con **Dijkstra**. |
 
 ### `Main.java`
 
-No es TDA ni TF: crea el centro y el camión, arma el bucle del **menú** y lee por teclado para delegar en las operaciones de las TF.
+No es TDA ni TF: crea centro, camión, árbol y grafo; carga datos iniciales; arma el menú y delega en las TF.
 
 ---
 
 ## Cómo ejecutar
 
-1. Abrí el proyecto en tu IDE (**IntelliJ IDEA**, **Cursor**, **VS Code** con extensión Java, **Eclipse**, etc.).
+1. Abrí el proyecto en tu IDE.
 2. Marcá la carpeta **`src`** como carpeta raíz de código fuente si el IDE no la detecta sola.
-3. Abrí **`structure.Main`** y **ejecutá / Run / Play** sobre esa clase (o “Run Main”). Con eso alcanza: se abre la consola y aparece el menú.
+3. Ejecutá **`structure.Main`** desde la **raíz del proyecto** (donde está `inventario.json`).
 
 **Requisito:** Java **14 o superior** (se usa `switch` con `->`).
 
-Si preferís la terminal, desde la raíz del proyecto podés compilar y lanzar así:
+Desde la terminal:
 
 ```bash
 find src -name "*.java" > sources.txt
@@ -69,95 +84,174 @@ java -cp out structure.Main
 
 ---
 
+## Carga al iniciar
+
+Al arrancar, el programa:
+
+1. **Inventario (iteración 1):** lee `inventario.json` e ingresa los paquetes al centro. Si el archivo no existe, avisa y podés cargar manualmente con la opción **1**.
+2. **Red logística de ejemplo (iteración 2):** carga un árbol y un grafo de demostración en memoria (no usa JSON).
+
+### Árbol de depósitos cargado
+
+```
+        500
+       /   \
+     200    800
+       \   /
+       350 650
+```
+
+| ID | Última auditoría (aprox.) |
+|----|---------------------------|
+| 500 | hace 40 días |
+| 200 | hace 5 días |
+| 800 | hace 60 días |
+| 350 | hace 35 días |
+| 650 | hace 10 días |
+
+### Rutas cargadas (km)
+
+| Origen | Destino | Distancia |
+|--------|---------|-----------|
+| 500 | 200 | 120 |
+| 200 | 350 | 45 |
+| 500 | 800 | 200 |
+| 800 | 650 | 90 |
+
+---
+
 ## Menú principal
 
 Tras el título, verás `Opción:`. Ingresá **un número** y pulsá Enter.
 
 | Opción | Nombre | Qué hace |
 |--------|--------|----------|
-| **1** | Ingresar paquete al centro | Carga datos de un paquete nuevo y lo mete en la cola del centro. |
-| **2** | Procesar siguiente del centro | Saca de la cola el próximo paquete según **prioridad** y orden de llegada; queda “listo” para el camión. |
-| **3** | Cargar al camión | Sube al camión el paquete que quedó listo con la opción **2** (si no hay, avisa). |
-| **4** | Descargar del camión | Baja del camión el paquete del **tope** (el último que cargaste). |
-| **5** | Deshacer última carga | Quita del camión la **última** carga (por si hubo error de destino). |
-| **6** | Ver estado | Muestra resumen: cola del centro, camión y si hay paquete listo para cargar. |
+| **1** | Ingresar paquete al centro | Carga manual de un paquete nuevo. |
+| **2** | Procesar siguiente del centro | Saca el próximo según **prioridad + FIFO**; queda listo para el camión. |
+| **3** | Cargar al camión | Sube al camión el paquete procesado con la opción **2**. |
+| **4** | Descargar del camión | Baja el paquete del **tope** (LIFO). |
+| **5** | Deshacer última carga | Quita la última carga del camión (O(1)). |
+| **6** | Ver estado | Resumen del centro y del camión. |
+| **7** | Auditar depósitos | Recorrido **post-orden** del ABB; marca `visitado` si la auditoría fue hace **más de 30 días**. |
+| **8** | Reporte por nivel | Imprime los IDs de depósitos del **nivel N** (raíz = nivel **0**). |
+| **9** | Distancia mínima | Calcula la distancia mínima en **km** entre dos depósitos (Dijkstra). |
 | **0** | Salir | Termina el programa (muestra `Fin.`). |
 
 Si escribís algo que no es un número entero en `Opción:`, verás: *Ingresá un número de opción.*
 
 ---
 
-## Opción 1 — Ingresar paquete al centro
+## Iteración 1 — Paquetes, centro y camión
+
+### Opción 1 — Ingresar paquete al centro
 
 El programa pregunta en este orden:
 
-1. **Peso (kg):** número decimal o entero, **mayor que 0** (ej. `12` o `2.5`). Usá **punto** para decimales (ej. `10.5`).
-2. **Destino:** texto libre (ciudad, sucursal, etc.), no puede quedar vacío.
-3. **¿Urgente? (s/n):** respondé **s** (sí) o **n** (no). También valen `si`, `sí`, `y`, `yes` como afirmación (sin importar mayúsculas).
-4. **Tipo de contenido del paquete** — elegí **1**, **2** o **3**:
+1. **Peso (kg):** mayor que 0 (ej. `12` o `2.5`). Usá **punto** para decimales.
+2. **Destino:** texto libre, no vacío.
+3. **¿Urgente? (s/n):** `s`, `si`, `sí`, `y` o `yes` = sí.
+4. **Tipo de contenido** — elegí **1**, **2** o **3**:
 
-   ### 1) Electrónica
-   - **Descripción:** texto (ej. `Notebook`).
-   - **Valor asegurado:** número (ej. `1500`).
+   **1) Electrónica** — descripción + valor asegurado.  
+   **2) Alimentos** — nombre del producto + ¿requiere frío?  
+   **3) Frágiles** — descripción + nivel de cuidado (entero).
 
-   ### 2) Alimentos
-   - **Nombre del producto:** texto (ej. `Yogur`).
-   - **¿Requiere frío? (s/n):** igual que urgente (`s` / `n`).
+**Prioridad en el centro:** urgentes o **peso > 50 kg** primero; entre iguales, **FIFO**.
 
-   ### 3) Frágiles
-   - **Descripción:** texto (ej. `Vidrio`).
-   - **Nivel de cuidado (entero):** un **entero** que vos definas como escala (ej. `1` poco cuidado, `10` mucho). Solo números enteros.
+### Opciones 2 y 3 — Centro → camión
 
-Si algo falla (peso ≤ 0, destino vacío, tipo distinto de 1–3, número inválido), verás *Error: …* y el paquete **no** se ingresa.
+- **2:** retira el siguiente del centro y lo deja **listo para cargar**.
+- **3:** sube ese paquete al tope del camión (requiere haber usado **2** antes).
 
-**Prioridad en el centro:** se atienden antes los paquetes **marcados urgentes** o con **peso mayor a 50 kg**; el resto va después. Entre paquetes del mismo nivel se respeta el **orden de llegada** (FIFO).
+### Opciones 4 y 5 — Camión (LIFO)
 
----
+- **4:** descarga el tope.
+- **5:** deshace la última carga (misma operación de pila, O(1)).
 
-## Opción 2 — Procesar siguiente
+### Opción 6 — Ver estado
 
-- Si **no** había un paquete “esperando” cargar al camión: saca el siguiente de la **cola del centro** y lo muestra como *Procesado: …*. Ese paquete queda **listo para el camión**.
-- Si **ya** había uno procesado y aún no lo cargaste al camión con la opción **3**, no lo reemplaza: te avisa que primero uses **3** o dejes el flujo como está.
+Muestra pendientes en el centro, tope del camión y paquete listo para cargar.
 
-Si no hay nadie en cola: *No hay paquetes pendientes en el centro.*
+### `inventario.json`
 
----
+Formato esperado:
 
-## Opción 3 — Cargar al camión
+```json
+{
+  "configuracion": {
+    "pesoKgPrioritario": 50.0,
+    "descripcion": "..."
+  },
+  "paquetes": [
+    {
+      "peso": 12.5,
+      "destino": "Córdoba",
+      "urgente": true,
+      "contenido": {
+        "tipo": "electronica",
+        "descripcion": "Notebook",
+        "valorAsegurado": 1500.0
+      }
+    }
+  ]
+}
+```
 
-Solo funciona si antes usaste la opción **2** y todavía no cargaste ese paquete. Sube el paquete al **tope** de la pila del camión.
-
-Si no hay nada listo: *No hay paquete procesado listo. Usá la opción 2 primero.*
-
----
-
-## Opciones 4 y 5 — Camión (LIFO)
-
-- **4 Descargar:** baja el paquete que está **arriba** (el último que cargaste). Si el camión está vacío, lo indica.
-- **5 Deshacer última carga:** quita el mismo paquete del tope (útil si equivocaste el destino al cargar). Si está vacío, avisa.
-
-En ambos casos el orden es **último en entrar, primero en salir**.
-
----
-
-## Opción 6 — Ver estado
-
-Muestra:
-
-- Cuántos paquetes faltan en el **centro** y cuál sería el **próximo** sin sacarlo.
-- Cuántos hay en el **camión** y cuál está en el **tope** (el que saldría al descargar).
-- Si hay un paquete **listo para cargar** (resultado de la opción **2** que aún no pasó por la **3**).
+Tipos de contenido: `"electronica"`, `"alimentos"`, `"fragiles"`.
 
 ---
 
-## Flujo típico de ejemplo
+## Iteración 2 — Depósitos y rutas
 
-1. **1** — Ingresar uno o más paquetes al centro.  
-2. **2** — Procesar el siguiente (sale según prioridad + orden de llegada).  
-3. **3** — Cargar ese paquete al camión.  
-4. Repetir **2** y **3** si querés más cargas.  
-5. **4** o **5** para bajar o corregir la última carga del camión.  
-6. **6** cuando quieras ver el resumen.  
-7. **0** para salir.
+### Opción 7 — Auditar depósitos
 
-Los datos viven **solo en memoria**: al cerrar el programa no se guardan.
+Ejecuta un recorrido **post-orden** (izquierda → derecha → raíz) sobre el ABB.
+
+En cada nodo, si `fechaUltimaAuditoria` es anterior a **hace 30 días**, se marca `visitado = true`. Los auditados recientemente no se modifican.
+
+Con el ejemplo cargado al inicio, quedarían marcados los depósitos **500**, **800** y **350** (no **200** ni **650**).
+
+### Opción 8 — Reporte por nivel
+
+Pide **Nivel N** (entero ≥ 0) e imprime los IDs en ese nivel.
+
+Ejemplos con el árbol de ejemplo:
+
+| Nivel | Depósitos |
+|-------|-----------|
+| 0 | `[500]` |
+| 1 | `[200, 800]` |
+| 2 | `[350, 650]` |
+
+### Opción 9 — Distancia mínima (km)
+
+Pide **ID depósito origen** y **ID depósito destino**. Usa **Dijkstra** sobre el grafo de rutas.
+
+Ejemplos:
+
+| Origen | Destino | Resultado |
+|--------|---------|-----------|
+| 500 | 650 | 290 km (500→800→650) |
+| 350 | 200 | 45 km |
+| 500 | 999 | *No hay camino entre los depósitos indicados.* |
+
+---
+
+## Flujos de ejemplo
+
+### Iteración 1 (paquetes)
+
+1. Al iniciar se cargan paquetes desde `inventario.json`.
+2. **6** — ver estado del centro y camión.
+3. **2** → **3** — procesar y cargar al camión.
+4. **4** o **5** — descargar o deshacer carga.
+5. **1** — agregar paquetes manualmente si querés.
+
+### Iteración 2 (depósitos y rutas)
+
+1. Al iniciar se carga la red de ejemplo (mensaje en consola).
+2. **8** → nivel `1` — ver depósitos del nivel 1.
+3. **7** — ejecutar auditoría post-orden.
+4. **9** → origen `500`, destino `650` — distancia mínima.
+
+Los datos viven **solo en memoria**: al cerrar el programa no se guardan (salvo que vuelvas a leer `inventario.json` al reiniciar).
